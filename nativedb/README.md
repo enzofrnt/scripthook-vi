@@ -12,7 +12,7 @@ The NativeDB data in [`db/`](db/) is licensed under
 [Creative Commons Attribution 4.0 International (CC BY 4.0)](db/LICENSE).
 
 The licence covers **only** that directory. It does not cover the code or anything else in this
-repository. It grants nothing over GTA VI or other third-party material or trademarks.
+repository. The code has the [GPL-3.0-or-later](../LICENSE) license. It grants nothing over GTA VI or other third-party material or trademarks.
 
 When you share or adapt the data, credit it, for example:
 

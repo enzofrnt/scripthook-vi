@@ -36,9 +36,16 @@ lld-18. `shvi doctor --install-ps5-sdk` puts the SDK into `~/.shvi/ps5-payload-s
 
 ## Run (ask before every console action)
 
-1. FTP `<mod>.elf` to `/data/shvi/mods/`.
-2. Start GTA VI in story mode. Stay offline.
-3. Send `shvi_loader.elf` to elfldr: `nc -q0 <ip> 9021 < shvi_loader.elf` (or `shvi deploy ps5 --host <ip>`).
+In-game run:
+
+1. Set `PS5_PAYLOAD_SDK`. Build the payloads: `make -C platforms/ps5/payload`.
+2. FTP `<mod>.elf` to `/data/shvi/mods/`. Keep only one `.elf` file in this folder.
+3. Start GTA VI in story mode. Stay offline.
+4. Send `payload/build/shvi_run.elf` to elfldr: `nc -q0 <ip> 9021 < shvi_run.elf`.
+5. Push L1+R3 to open the menu.
+
+Do not send `shvi_run.elf` again while the runtime is in the game. Restart the game first.
+`shvi_loader.elf` does only the injection test. It does not start your mod.
 
 Dry run: send `<mod>.elf` itself. The console shows this notification: `shvi: dry run done, 600 frames, 1 script(s) live, 0 crashed`.
 The `menu` argument also opens the menu. The dry run draws the menu into a 1920x1080 frame with the PS5 renderer. It
@@ -81,21 +88,24 @@ We read the flip buffers on hardware. We use `payload/probe.c` (`shvi_probe.elf`
 | Loader milestone 1: find the game, remote-call `open`/`write`/`close` inside it | ✅ attach/call/detach run on hardware, game stays alive (`docs/ps5/STATUS.md`); the in-game file write lands outside the game's sandbox fs |
 | W^X code-mapping primitive: map a page, make it R-X via the kernel, run a stub (`shvi_jit_selftest.elf`) | ✅ run on hardware, stub returned 0x5176, game alive |
 | Map a mod image into the game and call `shvi_ps5_runtime_start` | ✅ run on hardware (`docs/ps5/STATUS.md`) |
-| Game-profile resolver + shared control page (`payload/profile.c`) | ✅ host-tested; 🧪 console |
-| Script-tick detour → `shvi_ps5_runtime_frame`, pad GOT hook → `shvi_ps5_runtime_pad` (`hooks.cpp`/`hooks.c`, `shvi_run.elf`) | ✅ built + host-tested; tick anchor resolved (PLAYER_PED_ID + frame-count dedup); 🧪 console |
+| Game-profile resolver (signatures) + shared control page (`payload/resolve.c`) | ✅ host-tested; used by the in-game run |
+| Script tick → runtime thread, pad GOT hook → `shvi_ps5_runtime_pad` (`hooks.cpp`/`hooks.c`, `shvi_run.elf`) | ✅ run on hardware (01.002.001) |
 | `DISABLE_CONTROL_ACTION` per-frame block (`native_call.c`) | ✅ host-tested; default id list wired (GTA control enum, 🧪 confirm numbering on VI) |
-| PS5 signature profile + native table (from a game-derived image) | 📐 until then `native_exists` = 0 |
-| Online guard (game mode read) → `shvi_ps5_runtime_block` | 📐 |
+| PS5 signature profile + native table (natives bound by handler id) | ✅ run on hardware: 177 of 182 trainer features available |
+| Menu through the game's script-graphics list (`gpu_overlay.*`) | ✅ run on hardware; small text is soft |
+| Online guard (game mode read) → `shvi_ps5_runtime_block` | 📐 not connected: stay offline |
 | Drawing: `UI_DRAW_*` captured, CPU renderer, `shvi_ps5_runtime_draw` | ✅ host-tested + dry-run screenshot; 🧪 on console |
 | Drawing through the game: Scaleform/GFx backend `shvi_ps5_runtime_draw_scaleform` (`draw_scaleform.cpp`) | ✅ translation + `GFx::Value` ABI host-tested (type@+0x18, value@+0x20); 🧪 console (`hud_movie_root` is a runtime pointer, still TODO) |
 | Flip-buffer layout (tiled GFX10 `SW_64K_R_X`, R8G8B8A8, 2 x 3840x2160) | ✅ read on hardware; renderer draws tiled, checked on a real frame read |
-| Flip hook calling `shvi_ps5_runtime_draw` on the game's frame | 📐 |
+| Flip hook calling `shvi_ps5_runtime_draw` on the game's frame | 📐 not necessary while the GPU overlay operates |
 
 ## Licensing
 
 We build the payload against the ps5-payload-sdk (GPLv3). The ptrace privilege swap in `payload/inject.c`
 uses that SDK's documented privilege pattern. The process walk in `payload/proc.c` uses the SDK's documented
 process-list layout. We vendor no third-party source.
+
+The code in this directory has the same [GPL-3.0-or-later](../../LICENSE) license as the rest of the repository.
 
 `tools/fontbake` makes the glyph bitmaps in `runtime/menu_font.inc`. It uses DroidSans and Roboto Medium (both Apache
 License 2.0, as shipped in Dear ImGui's `misc/fonts`) and stb_truetype (public domain).

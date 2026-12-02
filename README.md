@@ -14,6 +14,7 @@
   <img alt="status" src="https://img.shields.io/badge/status-pre--alpha-orange">
   <img alt="abi" src="https://img.shields.io/badge/ABI-1.7-blue">
   <img alt="target" src="https://img.shields.io/badge/target-GTA%20VI%201.0.2.1%20(Xbox%20Series%20exe)-lightgrey">
+  <a href="LICENSE"><img alt="license" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue"></a>
   <img alt="scope" src="https://img.shields.io/badge/scope-story%20mode%20%2F%20offline%20only-green">
 </p>
 
@@ -26,7 +27,7 @@
 > **There is no GTA VI PC build yet.** Everything here runs today against the **Xbox Series executable
 > (`game_scarlett_master.exe`, version 1.0.2.1)**. Windows runs that executable through a
 > work-in-progress **Xbox-to-PC compatibility layer based on [VIctory](#how-it-runs-today-the-victory-host)**
-> (the fork in use is p1nkman-VI). A small host patch loads the hook into that process.
+> (the fork in use is cool_fox). A small host patch loads the hook into that process.
 >
 > All signatures, offsets and native tables are **per game build**. You must re-derive them for every
 > version, and for the PC release. The project's goal is a **generic hook**: one core, plus a small
@@ -34,6 +35,7 @@
 
 ## Contents
 
+- [Current status](#current-status)
 - [Purpose and rules](#purpose-and-rules)
 - [What it is](#what-it-is)
 - [One engine, every platform: PC, PS5, simulator](#one-engine-every-platform-pc-ps5-simulator)
@@ -49,6 +51,21 @@
 - [What is (and is not) in this repository](#what-is-and-is-not-in-this-repository)
 - [Scope and rules](#scope-and-rules)
 - [Docs](#docs)
+- [Contribute](#contribute)
+- [License](#license)
+
+## Current status
+
+Date of this status: 2026-12-02. The project is pre-alpha.
+
+| Platform | State |
+|---|---|
+| **Xbox Series exe 1.0.2.1 on Windows** (VIctory-based layer) | The hook, the overlay and the sample trainer operate in story mode |
+| **PS5**, game version 01.002.001, jailbroken console | `shvi_run.elf` starts the runtime in the game. The pad hook, the script tick and the menu operate. 177 of 182 trainer features were available in the hardware test. The online guard is not connected on PS5: stay offline |
+| **Simulator** | Builds and tests run in CI |
+| **PC** | There is no GTA VI PC build yet |
+
+For details, see [Current progress](#current-progress) and the [PS5 platform](platforms/ps5/README.md).
 
 ## Purpose and rules
 
@@ -107,12 +124,12 @@ shvi deploy ps5 --host <ip>   # FTP the image, send the loader to the console's 
 | Platform | Mod binary | Host | State |
 |---|---|---|---|
 | **PC** (`win64`) | `<mod>.asi` | `src/core` (this README) | in game ✅ |
-| **PS5** (`ps5`) | `<mod>.elf`: the mod + PS5 runtime + portable engine, one payload ELF; plus `shvi_loader.elf` | [`platforms/ps5`](platforms/ps5/README.md) | builds ✅, host-tested ✅, dry run and loader on console 🧪, in-game mapping 📐 |
+| **PS5** (`ps5`) | `<mod>.elf`: the mod + PS5 runtime + portable engine, one payload ELF; plus `shvi_loader.elf` | [`platforms/ps5`](platforms/ps5/README.md) | builds ✅, host-tested ✅, in-game runtime and menu on console ✅, online guard 📐 |
 | **Simulator** (`sim`) | `<mod>.so`, or the PC `.asi` | `tools/sim` on `src/engine` | ✅ CI |
 
 - **Templates**: `blank` (C or C++), `menu`, `trainer` (a mod-menu trainer whose features appear only when the
   running build binds their natives). Each one is generated, built and run in CI on Windows, Linux and PS5.
-- **SDK**: `sdk/include` (the C ABI and C++ layers, unchanged ABI 1.6) plus `sdk/cmake/ShviMod.cmake`
+- **SDK**: `sdk/include` (the C ABI and C++ layers, ABI 1.7) plus `sdk/cmake/ShviMod.cmake`
   (`shvi_add_mod()`) and `sdk/cmake/toolchains/ps5.cmake` (ps5-payload-sdk). Mods register with `SHVI_THIS_MODULE`;
   `shvi/platform.h` gives the data folder on each platform; the PS5 pad arrives as the same key codes (L1+R3 = F4).
 - **Portable engine** (`src/engine`): the `shvi_api` table, a fiber/ucontext script scheduler, the plugin loader.
@@ -149,7 +166,7 @@ trainer. The root page counts the features bound for this build in each category
 
 [VIctory](https://github.com/Marvisak/VIctory) is an open-source (GPL-3.0) layer. It runs the Xbox Series
 build of GTA VI on Windows. It maps the title, provides the Xbox system libraries and translates the GPU
-work to D3D12. The fork used for the current runs is **p1nkman-VI** ([codeberg.org/p1nkman/p1nkman-VI](https://codeberg.org/p1nkman/p1nkman-VI), commit `9aaa9ec`; itself based on community VIctory forks).
+work to D3D12. The fork used for the current runs is **cool_fox** by codec-d (snapshot `f4b48ad`, 2026-11-26; itself based on community VIctory forks). Earlier runs used p1nkman-VI `9aaa9ec`.
 
 ```
  victory.exe ─ maps game_scarlett_master.exe
@@ -255,7 +272,7 @@ Legend: ✅ done and verified in game · 🧪 done, unit-tested, not yet confirm
 
 ```
  plugins (.asi)            samples/trainer, samples/menu_demo, samples/hello_engine
-     │  C ABI  shvi.h (ABI 1.6)
+     │  C ABI  shvi.h (ABI 1.7)
  ┌───┴──────────────────────────────────────────────────────────────────────────────┐
  │ src/core (generic)                                                               │
  │  loader/hosted start · scanner + PE mapper · invoker · fibers · online guard     │
@@ -317,7 +334,7 @@ You need your own legal copy of the Xbox build. You also need a build of the lay
 
    ```powershell
    $env:VICTORY_LOAD_DLLS = "<game>\shvi\shvi_core.dll"
-   .\target\release\victory.exe run "<game>\game_scarlett_master.exe" --execute
+   .\target\diag\victory.exe run "<game>\game_scarlett_master.exe" --console series-s --execute
    ```
 
 5. Press **F4** in the game window to open the trainer. Arrows / numpad move, Enter selects, Backspace goes
@@ -410,8 +427,8 @@ Every name carries a confidence level (`behaviour-checked`, `corroborated`, `gui
 The trainer enables a feature only when its natives meet a confidence bar. For the details and the method,
 see [docs/NATIVEDB.md](docs/NATIVEDB.md).
 
-The data in [`nativedb/db/`](nativedb/db/) is licensed under [CC BY 4.0](nativedb/db/LICENSE). The licence
-does not cover the code or the rest of the repository. For attribution and the origin of the names, see
+The data in [`nativedb/db/`](nativedb/db/) is licensed under [CC BY 4.0](nativedb/db/LICENSE). The code
+has a different license: see [License](#license). For attribution and the origin of the names, see
 [nativedb/README.md](nativedb/README.md).
 
 ## What is (and is not) in this repository
@@ -469,3 +486,19 @@ samples/            hello_engine (C), menu_demo (C++), trainer (C++, 181 feature
 tests/              unit tests (no game), proxy forwarding, NativeDB, D3D12 overlay (WARP)
 assets/             README screenshots
 ```
+
+## Contribute
+
+You can use, change and share this source code. To add a change to this repository, send a pull request.
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+Copyright (C) 2026 the ScriptHook VI contributors.
+
+- The source code is licensed under the [GNU General Public License](LICENSE), version 3 or (at your option)
+  any later version (`GPL-3.0-or-later`). It comes with no warranty.
+- The NativeDB data in [`nativedb/db/`](nativedb/db/) is licensed under [CC BY 4.0](nativedb/db/LICENSE).
+  See [nativedb/README.md](nativedb/README.md).
+- Third-party components keep their own licenses.
+- No license here gives rights to GTA VI, to its files or to third-party trademarks.
