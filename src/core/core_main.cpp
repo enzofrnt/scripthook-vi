@@ -64,6 +64,8 @@ struct Core {
 Core* g = nullptr;
 alignas(16) std::uint64_t g_zero[4] = {};
 thread_local bool t_inTickCallback = false;  // natives allowed, WAIT not
+using BenchmarkPostPhysicsCallback = void (*)();
+std::atomic<BenchmarkPostPhysicsCallback> benchmarkPostPhysics{};
 
 // ------------------------------------------------------------------ keyboard
 LRESULT CALLBACK HookedWndProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l) {
@@ -559,7 +561,20 @@ int StartOnce(int (*start)(const void*), const void* arg) {
 }
 
 }  // namespace
+void RunBenchmarkPostPhysicsCallback() {
+    const auto callback = benchmarkPostPhysics.load(std::memory_order_acquire);
+    if (!callback || !g || !g->ready.Open() || !g->guard.Allowed()) return;
+    struct CallbackGuard {
+        CallbackGuard() { t_inTickCallback = true; }
+        ~CallbackGuard() { t_inTickCallback = false; }
+    } guard;
+    callback();
+}
 }  // namespace shvi
+
+extern "C" __declspec(dllexport) void shvi_benchmark_set_post_physics(void (*callback)()) {
+    shvi::benchmarkPostPhysics.store(callback, std::memory_order_release);
+}
 
 extern "C" __declspec(dllexport) int shvi_core_start() {
     return shvi::StartOnce([](const void*) { return shvi::Start(); }, nullptr);
