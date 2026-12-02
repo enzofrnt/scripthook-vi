@@ -64,7 +64,7 @@
 #include <string>
 
 namespace shvi {
-void RunBenchmarkPostPhysicsCallback();
+std::atomic<void (*)()> g_postPhysicsHook{};
 namespace {
 
 bool IEquals(std::wstring_view a, std::wstring_view b) {
@@ -1007,7 +1007,7 @@ void PostPhysicsTick() {
     originalPhysicsFence();
     if (callbackBusy.test_and_set(std::memory_order_acquire)) return;
     const CallbackScope release;
-    shvi::RunBenchmarkPostPhysicsCallback();
+    if (const auto hook = g_postPhysicsHook.load(std::memory_order_acquire)) hook();
 }
 
 // gs:[58h] is the TLS array; slot 0 is the engine's TLS block (script_instance_get,

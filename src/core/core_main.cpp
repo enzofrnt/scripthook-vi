@@ -34,6 +34,7 @@
 #include <vector>
 
 namespace shvi {
+void RunBenchmarkPostPhysicsCallback();
 namespace {
 
 struct Core {
@@ -474,6 +475,7 @@ int FinishStart(std::unique_ptr<Core> core, pe::Module exe, ResolveResult rr, st
 
     g = core.release();  // lives for the process
     LoadPlugins();
+    g_postPhysicsHook.store(&RunBenchmarkPostPhysicsCallback, std::memory_order_release);
     if (!g->profile->InstallTick(&OnTick)) {
         SHVI_LOG("tick hook failed; staying inert");
         overlay::SetEnabled(false);
