@@ -190,6 +190,7 @@ struct Feature {
     bool scriptCall = false;         // goes through a script function (ABI 1.6 script_function_call)
     const char* checked = nullptr;   // confirmed by read-back in the running game (which run, what it showed):
                                      // lifts "experimental" whatever the names' confidence
+    bool menuOnly = false;           // changes only the trainer's own state: runs without a player ped
     // state
     bool on = false;
     int i = 0, imin = 0, imax = 0, istep = 1;
@@ -350,7 +351,7 @@ public:
             if (f.kind == Kind::Toggle) f.on = false;
             return false;
         }
-        if (!Valid(ctx_.ped)) return false;
+        if (!f.menuOnly && !Valid(ctx_.ped)) return false;
         f.lastApply = ctx_.nowMs;
         if (f.run) f.run(ctx_, f);
         return true;
@@ -1885,7 +1886,7 @@ private:
         // Creation is asynchronous in GTA VI (docs/NATIVEDB.md, section 7): the natives return a task, and
         // the entity shows up in its pool some frames later. Nothing here reads the task.
         ChoiceList(C::Spawn, "spawn.class", "Vehicle class (filters the model list)", {}, {"All"},
-                   [this](Ctx&, Feature&) { FilterModels(); });
+                   [this](Ctx&, Feature&) { FilterModels(); }).menuOnly = true;
         Feature& model = ChoiceList(C::Spawn, "spawn.model", "Model (shvi\\trainer_models.txt)", {}, {"(list is empty)"}, [](Ctx&, Feature&) {});
         (void)model;
         Float(C::Spawn, "spawn.distance", "Distance ahead (m)", {}, 6.0f, 1.0f, 50.0f, 1.0f, [](Ctx&, Feature&) {});
@@ -2543,28 +2544,25 @@ private:
     }
 
     void CollectVehicleModels(const Ctx& c) {
-        Feature* m = Find("spawn.model");
-        if (models_.empty()) m->options.clear();
+        Feature* cls = Find("spawn.class");
         int added = 0;
         for (Ref v : Nearby(c, SHVI_ENTITY_VEHICLE, 150.0f, false)) {
             ModelKey key = ModelOf(v);
-            if (!key || std::find(models_.begin(), models_.end(), key) != models_.end()) continue;
+            // Against every listed model, not only the ones the class row shows now.
+            if (!key || std::any_of(listed_.begin(), listed_.end(), [key](const Listed& l) { return l.key == key; })) continue;
             char hex[24];
             std::snprintf(hex, sizeof(hex), "0x%016llX", static_cast<unsigned long long>(key));
             const std::string name = names_.Name(key);
             const std::string e = name.empty() ? std::string(hex) : name + "  " + hex;
-            models_.push_back(key);
-            m->options.push_back(name.empty() ? e : name);
             listed_.push_back(MakeListed(name.empty() ? e : name, key));
-            menuDirty = true;
+            AddClass(*cls, listed_.back().group);
             if (!modelFile_.empty())
                 if (std::FILE* f = std::fopen(modelFile_.c_str(), "a")) { std::fprintf(f, "%s\n", e.c_str()); std::fclose(f); }
             ++added;
         }
-        if (m->options.empty()) m->options.emplace_back("(list is empty)");
-        if (m->i < 0 || m->i >= static_cast<int>(m->options.size())) m->i = 0;
+        if (added) FilterModels();  // shows the new models that are in the selected class
         char b[96];
-        std::snprintf(b, sizeof(b), "trainer: %d new vehicle model(s) listed, %zu in total", added, models_.size());
+        std::snprintf(b, sizeof(b), "trainer: %d new vehicle model(s) listed, %zu in total", added, listed_.size());
         Log(b);
     }
     std::string modelFile_;
@@ -2586,20 +2584,27 @@ private:
         const ModelName* known = FindModelByKey(key);
         return {entry, known && known->label ? known->group : "", key};
     }
+    static void AddClass(Feature& cls, const std::string& group) {
+        if (!group.empty() && std::find(cls.options.begin(), cls.options.end(), group) == cls.options.end())
+            cls.options.push_back(group);
+    }
+    // Fills the "Model" row from listed_ and the class row. The selected model stays selected while it is shown.
     void FilterModels() {
         const Feature* cls = Find("spawn.class");
         Feature* m = Find("spawn.model");
         const std::string want = cls->i > 0 && cls->i < static_cast<int>(cls->options.size())
                                      ? cls->options[static_cast<std::size_t>(cls->i)] : std::string();
+        const ModelKey selected = SelectedModel();
         models_.clear();
         m->options.clear();
+        m->i = 0;
         for (const Listed& l : listed_) {
             if (!want.empty() && l.group != want) continue;
+            if (selected && l.key == selected) m->i = static_cast<int>(models_.size());
             models_.push_back(l.key);
             m->options.push_back(l.text);
         }
         if (m->options.empty()) m->options.emplace_back("(list is empty)");
-        m->i = 0;
         menuDirty = true;
     }
     std::vector<std::pair<std::string, ModelKey>> vehicleRows_;  // footer hint -> model, for PreviewModel
@@ -2629,12 +2634,13 @@ public:
         cls->i = 0;
         for (const auto& e : entries) {
             if (e.empty() || e[0] == '#' || e[0] == ';') continue;
-            const ModelKey key = names_.Resolve(e);
+            // "CLASS - name" without a key: the model is the name after the prefix, not the class.
+            const std::size_t dash = e.find(" - ");
+            const std::string_view model = dash == std::string::npos ? std::string_view(e) : std::string_view(e).substr(dash + 3);
+            const ModelKey key = names_.Resolve(model);
             const std::string name = e[0] == '0' ? names_.Name(key) : std::string();  // a bare hash shows its name
             listed_.push_back(MakeListed(name.empty() ? e : name, key));
-            const std::string& group = listed_.back().group;
-            if (!group.empty() && std::find(cls->options.begin(), cls->options.end(), group) == cls->options.end())
-                cls->options.push_back(group);
+            AddClass(*cls, listed_.back().group);
         }
         FilterModels();
     }

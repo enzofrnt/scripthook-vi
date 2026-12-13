@@ -453,6 +453,38 @@ void TestVehicleClassFilter() {
     cls->i = 0;
     fx.t.Activate("spawn.class");
     CHECK(model->options.size() == 4);
+
+    // The class row works with no player ped (loading, cutscene): it only filters the list.
+    g_results[H("PLAYER_PED_ID")] = {0, 0};
+    fx.Frame();
+    cls->i = 2;  // BOAT
+    CHECK(fx.t.Activate("spawn.class"));
+    CHECK((model->options == std::vector<std::string>{"Dinghy"}));
+    g_results[H("PLAYER_PED_ID")] = {kPed.lo, kPed.hi};
+    fx.Frame();
+
+    // "Add nearby vehicle models" while BOAT is selected: a listed SEDAN is not listed again, and a new
+    // model of another class goes under its own class, which the class row gains.
+    g_vehicles = {{1, 1}};
+    g_results[H("GET_ENTITY_MODEL")] = {0x1111111111111111ull};
+    g_log.clear();
+    fx.t.Activate("spawn.collectvehicles");
+    CHECK(!g_log.empty() && g_log.back().find("0 new") != std::string::npos);
+    CHECK((model->options == std::vector<std::string>{"Dinghy"}));
+    const trainer::ModelKey carbonrs = trainer::ModelKeyOf("carbonrs");  // a Motorcycle
+    g_results[H("GET_ENTITY_MODEL")] = {carbonrs};
+    fx.t.Activate("spawn.collectvehicles");
+    CHECK((model->options == std::vector<std::string>{"Dinghy"}));
+    CHECK((cls->options == std::vector<std::string>{"All", "SEDAN", "BOAT", "Motorcycle"}));
+    cls->i = 0;
+    fx.t.Activate("spawn.class");
+    CHECK(model->options.size() == 5);
+
+    // "CLASS - name" without a key is the model after the prefix, not one named after the class.
+    fx.t.SetModelList({"Motorcycle - carbonrs"});
+    g_log.clear();
+    fx.t.Activate("spawn.collectvehicles");
+    CHECK(!g_log.empty() && g_log.back().find("0 new") != std::string::npos);
 }
 
 void TestSetWantedAndVitals() {
